@@ -6,8 +6,8 @@ import TaskItem from './TaskItem'
 import ChallengeCard from './ChallengeCard'
 
 type TaskSectionProps = {
-  readonly onSaveChallenge: (id: number, input: ChallengeInput) => Promise<void>
-  readonly onChallengeProgress: (id: number, progress: number) => Promise<void>
+  readonly onSaveChallenge: (id: number, input: ChallengeInput) => Promise<unknown>
+  readonly onChallengeProgress: (id: number, progress: number) => Promise<unknown>
   readonly onSubtaskCountsChange: (taskId: number, total: number, completed: number) => void
   readonly history?: { count: number; revision: number; onCount: (count: number) => void }
   readonly section: TaskSectionData

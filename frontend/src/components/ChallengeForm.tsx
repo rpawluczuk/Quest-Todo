@@ -10,12 +10,13 @@ import CategoryPicker from './CategoryPicker'
 import CategoryCreateForm from './CategoryCreateForm'
 import DiscardTaskChangesDialog from './DiscardTaskChangesDialog'
 
-export default function ChallengeForm({ task, onSave, onCancel }: {
+export default function ChallengeForm({ task, onSave, onCancel, initialGoalId = null }: {
   readonly task?: Task
   readonly onSave: (input: ChallengeInput) => Promise<void>
   readonly onCancel: () => void
+  readonly initialGoalId?: number | null
 }) {
-  const [initial] = useState(() => challengeDraft(task))
+  const [initial] = useState(() => ({ ...challengeDraft(task), goalId: task ? task.goalId : initialGoalId }))
   const [draft, setDraft] = useState(initial)
   const [errors, setErrors] = useState<ChallengeErrors>({})
   const [error, setError] = useState('')

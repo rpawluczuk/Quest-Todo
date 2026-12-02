@@ -61,7 +61,9 @@ public interface TaskRepository extends JpaRepository<TaskEntity, Long> {
 
     @EntityGraph(attributePaths = {"goal", "category"})
     @Query("select task from TaskEntity task where task.user.id = :userId "
-            + "and task.completed = :completed "
+            + "and ((:completed = true and (task.completed = true or task.challenge.endDate < :today)) "
+            + "or (:completed = false and task.completed = false "
+            + "and (task.challenge.target is null or task.challenge.endDate >= :today))) "
             + "and (:query = '' or lower(task.title) like concat('%', lower(:query), '%')) "
             + "and (task.goal is null or task.goal.id <> :goalId) "
             + "order by task.inFocus desc, task.id desc")
@@ -69,6 +71,7 @@ public interface TaskRepository extends JpaRepository<TaskEntity, Long> {
                                            @Param("userId") long userId,
                                            @Param("completed") boolean completed,
                                            @Param("query") String query,
+                                           @Param("today") java.time.LocalDate today,
                                            Pageable pageable);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select task from TaskEntity task where task.id = :id and task.user.id = :userId")

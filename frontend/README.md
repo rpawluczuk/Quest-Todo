@@ -28,14 +28,23 @@ zachowuje datę startu. Niezapisane zmiany wymagają potwierdzenia przed zamkni�
 
 Karta wyzwania pokazuje okres, status, wynik i nagrodę. `Zmień postęp` zapisuje
 łączny wynik, więc pozwala też poprawić częściowy postęp. Pełny wynik zamyka
-wyzwanie; po sukcesie nie ma przycisku cofnięcia. Wyzwaniami zarządza się w widoku
-zadań. W podglądzie celu widoczny jest licznik zamiast zwykłego checkboxa.
+wyzwanie; po sukcesie nie ma przycisku cofnięcia. Ta sama karta działa w zadaniach
+i szczegółach celu: pozwala zmieniać postęp, edytować, zmieniać priorytet, usuwać
+oraz odpinać wyzwanie od celu. W osiągniętym celu pozostaje tylko do odczytu.
+
+W menu dodawania zadania do celu dostępne jest `Utwórz wyzwanie`; formularz ma już
+wybrany ten cel. Nieudane wyzwania nie zwiększają licznika „Do zrobienia”. Sukcesy
+i niepowodzenia są dostępne w rozwijanej „Historii wyzwań” wewnątrz celu, a picker
+istniejących zadań pokazuje je po wybraniu `Pokaż zakończone`.
 
 Historia zadań zawiera zarówno ukończone zadania, jak i wyzwania zakończone sukcesem
-lub niepowodzeniem. Wyzwania korzystają z API i reguł opisanych w backendowym README.
+lub niepowodzeniem. Po powrocie do aplikacji i co minutę stan jest odświeżany;
+zmiana dnia w Warszawie wymusza odświeżenie. Spóźniona odpowiedź odczytu nie może
+nadpisać lokalnego zapisu. Wyzwania korzystają z API i reguł opisanych w backendowym README.
 
 Testy walidacji i stanów: `npm test`. Scenariusz przeglądarkowy z atrapami API:
-`node test/challenges.browser.mjs` przy działającym Vite na porcie 5188 (lub adresie
+`node test/challenges.browser.mjs` oraz `node test/challengeRefresh.browser.mjs`
+przy działającym Vite na porcie 5188 (lub adresie
 w `CHALLENGES_TEST_URL`); używa lokalnego Playwright jak pozostałe testy `.browser.mjs`.
 
 ## Build i sprawdzenie kodu

@@ -1,6 +1,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { getAvailableGoalTasks, getGoalTasks, setGoalTask } from '../api/goalApi'
-import type { Task } from '../types/Task'
+import type { Task, ChallengeInput } from '../types/Task'
+import { taskIsClosed, challengeStatus, challengeStatusLabels } from '../challenge'
+import ChallengeCard from './ChallengeCard'
 import GoalTaskRow from './GoalTaskRow'
 import type { GoalSectionActionHandle, GoalSectionActionProps } from './GoalSectionAction'
 import { ChevronDown, ChevronUp } from 'lucide-react'
@@ -10,6 +12,10 @@ export type GoalTasksProps = {
   tasksDisabled: boolean
   onToggleTask: (id: number) => Promise<void>
   onGoalLinksChanged: () => void
+  onSaveChallenge: (id: number, input: ChallengeInput) => Promise<Task>
+  onChallengeProgress: (id: number, progress: number) => Promise<Task>
+  onChallengeFocus: (id: number) => Promise<Task>
+  onDeleteTask: (id: number) => Promise<void>
 }
 
 function mergeTasks(current: Task[], next: Task[]): Task[] {
@@ -20,7 +26,8 @@ function mergeTasks(current: Task[], next: Task[]): Task[] {
 const GoalTasks = forwardRef<GoalSectionActionHandle, GoalTasksProps & {
   goalId: number; goalTitle: string; readOnly?: boolean; onCountChange?: (goalId: number, count: number) => void
 } & GoalSectionActionProps>(function GoalTasks({ goalId, goalTitle, taskRevision, tasksDisabled, onToggleTask,
-  onGoalLinksChanged, onCountChange, actionTriggerRef, onActionDisabledChange, readOnly = false }, ref) {
+  onGoalLinksChanged, onCountChange, actionTriggerRef, onActionDisabledChange, readOnly = false,
+  onSaveChallenge, onChallengeProgress, onChallengeFocus, onDeleteTask }, ref) {
   const [attached, setAttached] = useState<Task[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -42,20 +49,26 @@ const GoalTasks = forwardRef<GoalSectionActionHandle, GoalTasksProps & {
   const dialog = useRef<HTMLDialogElement>(null)
   const [notice, setNotice] = useState('')
   const [retry, setRetry] = useState(0)
+  const [editingChallengeId, setEditingChallengeId] = useState<number | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const readGeneration = useRef(0)
 
   useEffect(() => {
     const controller = new AbortController()
+    const generation = ++readGeneration.current
     getGoalTasks(goalId, controller.signal).then(loaded => {
-      if (!controller.signal.aborted) {
+      if (!controller.signal.aborted && generation === readGeneration.current) {
         setAttached(loaded)
+        setLoadError('')
       }
     }).catch(failure => {
-      if (!controller.signal.aborted) setLoadError(failure instanceof Error ? failure.message : 'Nie udało się pobrać zadań celu.')
+      if (!controller.signal.aborted && generation === readGeneration.current) setLoadError(failure instanceof Error ? failure.message : 'Nie udało się pobrać zadań celu.')
     }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [goalId, taskRevision])
 
-  const todoTasks = attached.filter(task => !task.completed)
+  const todoTasks = attached.filter(task => !taskIsClosed(task))
+  const closedChallenges = attached.filter(task => task.challenge && taskIsClosed(task))
   const displayedTasks = showAll ? todoTasks : todoTasks.slice(0, 3)
   useEffect(() => { onCountChange?.(goalId, todoTasks.length) }, [todoTasks.length, goalId, onCountChange])
 
@@ -95,7 +108,7 @@ const GoalTasks = forwardRef<GoalSectionActionHandle, GoalTasksProps & {
     return () => element?.close()
   }, [pickerOpen])
 
-  const disabled = readOnly || busy || tasksDisabled || pageLoading
+  const disabled = readOnly || busy || tasksDisabled || pageLoading || editingChallengeId !== null
   const actionDisabled = loading || !!loadError || disabled || pickerOpen
   useImperativeHandle(ref, () => ({
     activate: () => {
@@ -178,6 +191,7 @@ const GoalTasks = forwardRef<GoalSectionActionHandle, GoalTasksProps & {
   function availableList(tasks: Task[]) {
     return <ul className="goal-available-list">{tasks.map(task => <li key={task.id} className="goal-available-task">
       <span className="goal-available-task-title">{task.title}
+        {task.challenge && <small>Wyzwanie · {challengeStatusLabels[challengeStatus(task.challenge)]} · {task.challenge.progress}/{task.challenge.target} {task.challenge.unit}</small>}
         {task.goalTitle && <small>Obecny cel: {task.goalTitle}</small>}
       </span>
       {attached.some(item => item.id === task.id) ? <span className="goal-picker-attached">✓ Przypięto</span> :
@@ -189,6 +203,28 @@ const GoalTasks = forwardRef<GoalSectionActionHandle, GoalTasksProps & {
   }
 
   function linkedTask(task: Task) {
+    if (task.challenge) {
+      async function change(action: () => Promise<Task>) {
+        readGeneration.current++
+        const updated = await action()
+        readGeneration.current++
+        setAttached(current => current.flatMap(item => item.id !== task.id ? [item] : updated.goalId === goalId ? [updated] : []))
+        return updated
+      }
+      return <ChallengeCard key={task.id} task={task} isEditing={editingChallengeId === task.id}
+        disabled={busy || tasksDisabled || editingChallengeId !== null} readOnly={readOnly}
+        onStartEditing={setEditingChallengeId} onCancel={() => setEditingChallengeId(null)}
+        onSave={async (id, input) => { await change(() => onSaveChallenge(id, input)); setEditingChallengeId(null) }}
+        onProgress={(id, progress) => change(() => onChallengeProgress(id, progress))}
+        onToggleFocus={id => change(() => onChallengeFocus(id))}
+        onDelete={async id => { readGeneration.current++; await onDeleteTask(id); setAttached(current => current.filter(item => item.id !== id)) }}
+        onDetach={async () => {
+          readGeneration.current++
+          await setGoalTask(goalId, task.id, false)
+          setAttached(current => current.filter(item => item.id !== task.id))
+          onGoalLinksChanged()
+        }} />
+    }
     return <GoalTaskRow key={task.id} task={task} disabled={disabled} readOnly={readOnly}
       onToggle={() => void run(() => onToggleTask(task.id))}
       onDetach={() => void run(async () => {
@@ -207,7 +243,7 @@ const GoalTasks = forwardRef<GoalSectionActionHandle, GoalTasksProps & {
           <h3 id={`goal-task-todo-title-${goalId}`}>Do zrobienia <span>· {todoTasks.length}</span></h3>
           {todoTasks.length > 0
             ? <ul className="task-list goal-linked-tasks">{displayedTasks.map(linkedTask)}</ul>
-            : <p className="goal-task-all-completed">Wszystkie zadania ukończone</p>}
+            : <p className="goal-task-all-completed">{closedChallenges.length ? 'Brak zadań i wyzwań do zrobienia' : 'Wszystkie zadania ukończone'}</p>}
         </section>
         {todoTasks.length > 3 && <button type="button" className="milestone-list-toggle"
           aria-expanded={showAll} onClick={() => setShowAll(current => !current)}>
@@ -215,6 +251,16 @@ const GoalTasks = forwardRef<GoalSectionActionHandle, GoalTasksProps & {
           {showAll ? <ChevronUp size={17} aria-hidden="true" /> : <ChevronDown size={17} aria-hidden="true" />}
         </button>}
       </>}
+      {closedChallenges.length > 0 && <section className="goal-challenge-history">
+        <button type="button" className="milestone-list-toggle" aria-expanded={historyOpen}
+          aria-controls={`goal-challenge-history-${goalId}`} onClick={() => setHistoryOpen(open => !open)}>
+          <span>Historia wyzwań ({closedChallenges.length})</span>
+          {historyOpen ? <ChevronUp size={17} aria-hidden="true" /> : <ChevronDown size={17} aria-hidden="true" />}
+        </button>
+        <ul id={`goal-challenge-history-${goalId}`} className="task-list goal-linked-tasks" hidden={!historyOpen}>
+          {historyOpen && closedChallenges.map(linkedTask)}
+        </ul>
+      </section>}
       {pickerOpen && <dialog ref={dialog} className="password-dialog goal-picker-dialog goal-task-picker-dialog" aria-labelledby="goal-picker-title"
         onCancel={event => { event.preventDefault(); closePicker() }}>
         <div className="goal-picker-header">
@@ -246,11 +292,11 @@ const GoalTasks = forwardRef<GoalSectionActionHandle, GoalTasksProps & {
           setPickerLoading(true)
           setShowCompleted(current => !current)
           if (showCompleted) setCompleted([])
-        }}>{showCompleted ? 'Ukryj wykonane' : 'Pokaż wykonane'}</button>
+        }}>{showCompleted ? 'Ukryj zakończone' : 'Pokaż zakończone'}</button>
         {showCompleted && !pickerLoading && <section className="goal-available-section">
-          <h4>Wykonane zadania</h4>
+          <h4>Zakończone zadania i wyzwania</h4>
           {completed.length > 0 ? availableList(completed) : <p className="empty-state">
-            {query ? 'Nie znaleziono wykonanych zadań.' : 'Brak wykonanych zadań do przypięcia.'}
+            {query ? 'Nie znaleziono zakończonych zadań ani wyzwań.' : 'Brak zakończonych zadań i wyzwań do przypięcia.'}
           </p>}
           {completedHasMore && <button type="button" className="goal-picker-link" disabled={disabled || pickerLoading}
             onClick={() => void loadMore(true)}>Pokaż więcej wykonanych</button>}

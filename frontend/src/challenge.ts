@@ -7,11 +7,16 @@ export type ChallengeDraft = Omit<ChallengeInput, 'points' | 'target' | 'descrip
   description: string
 }
 export type ChallengeErrors = Partial<Record<keyof ChallengeDraft, string>>
+export const challengeStatusLabels = { PLANNED: 'Zaplanowane', ACTIVE: 'Aktywne', SUCCEEDED: 'Sukces', FAILED: 'Nieudane' }
 
 export function challengeStatus(challenge: Challenge, today = habitToday()): Challenge['status'] {
   if (challenge.status === 'SUCCEEDED') return 'SUCCEEDED'
   if (today > challenge.endDate) return 'FAILED'
   return today < challenge.startDate ? 'PLANNED' : 'ACTIVE'
+}
+
+export function taskIsClosed(task: Task, today = habitToday()): boolean {
+  return task.completed || Boolean(task.challenge && challengeStatus(task.challenge, today) === 'FAILED')
 }
 
 export function challengeDraft(task?: Task, today = habitToday()): ChallengeDraft {

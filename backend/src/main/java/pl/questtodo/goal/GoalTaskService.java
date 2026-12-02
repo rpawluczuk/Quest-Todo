@@ -45,7 +45,7 @@ public class GoalTaskService {
         goals.findByIdAndUserId(goalId, userId).orElseThrow(GoalTaskService::notFound);
         priorities.promoteForUser(userId);
         String normalizedQuery = query == null ? "" : query.strip();
-        var result = tasks.findAvailableForGoal(goalId, userId, completed, normalizedQuery,
+        var result = tasks.findAvailableForGoal(goalId, userId, completed, normalizedQuery, priorities.today(),
                 PageRequest.of(page, size));
         return new AvailableGoalTasks(responses.toTasks(result.getContent()),
                 result.hasNext());

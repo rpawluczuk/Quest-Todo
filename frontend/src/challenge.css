@@ -71,6 +71,9 @@
 .challenge-card-note { grid-column: 1 / -1; border-top: 1px solid #e9e5ef; padding-top: 8px; }
 .challenge-card-note > p { white-space: pre-wrap; overflow-wrap: anywhere; color: #625b70; }
 .challenge-card > .form-error { grid-column: 1 / -1; }
+.goal-linked-tasks > .challenge-card { width: 100%; }
+.goal-challenge-history { margin-top: 12px; }
+.goal-challenge-history > ul[hidden] { display: none; }
 @media (max-width: 420px) {
   .task-details-form .challenge-form-pair { grid-template-columns: minmax(0, 1fr); }
   .challenge-form.task-details-form { grid-template-columns: minmax(0, 1fr); }

@@ -8,7 +8,7 @@ import { createTask, deleteTask, getTask, getTaskOverview, updateTask, updateTas
   createChallenge, updateChallenge, updateChallengeProgress } from './api/taskApi'
 import type { Task, ChallengeInput } from './types/Task'
 import ChallengeForm from './components/ChallengeForm'
-import { challengeStatus } from './challenge'
+import { challengeStatus, taskIsClosed } from './challenge'
 import type { Reward, RewardPurchaseType } from './types/Reward'
 import RewardsPage from './pages/RewardsPage'
 import HabitsPage from './pages/HabitsPage'
@@ -75,7 +75,7 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
   }, [activePage])
   function navigate(page: MainPage) {
     if (page === activePage) return
-    const action = () => { changeRoute(mainPagePath(page)); if (page === 'habits') synchronizeExternalState() }
+    const action = () => { changeRoute(mainPagePath(page)); synchronizeExternalState() }
     const editor = activePage === 'habits' ? habitJournalEditor.current : activePage === 'goals' ? goalJournalEditor.current : null
     if (editor) editor.beforeLeave(action)
     else action()
@@ -109,19 +109,50 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
   const accountRequest = useRef(0)
   const [externalRefresh] = useState(() => createRefreshGate(10_000, Date.now()))
   const [editingTaskId, setEditingTaskId] = useState<number | null>(null)
-  const [creatingChallenge, setCreatingChallenge] = useState(false)
+  const [creatingChallenge, setCreatingChallenge] = useState<{ goalId: number | null; onCreated?: () => void } | null>(null)
   const completionRequests = useRef(new Set<number>())
+  const taskWriteIds = useRef(new Set<number>())
+  const taskWrites = useRef(0)
+  const taskVersion = useRef(0)
+  const taskReadGeneration = useRef(0)
+  const lastTaskDay = useRef(habitToday())
+
+  async function taskWrite<T,>(action: () => Promise<T>, id?: number): Promise<T> {
+    if (id !== undefined && taskWriteIds.current.has(id)) throw new Error('Zmiana tego zadania jest już zapisywana. Poczekaj chwilę.')
+    if (id !== undefined) taskWriteIds.current.add(id)
+    taskVersion.current++
+    taskWrites.current++
+    try { return await action() }
+    finally {
+      taskVersion.current++
+      taskWrites.current--
+      if (id !== undefined) taskWriteIds.current.delete(id)
+    }
+  }
+
+  async function refreshTaskOverview(signal?: AbortSignal): Promise<boolean> {
+    if (taskWrites.current) return false
+    const generation = ++taskReadGeneration.current
+    const version = taskVersion.current
+    const requestedDay = habitToday()
+    const overview = await getTaskOverview(signal)
+    if (signal?.aborted || taskWrites.current || generation !== taskReadGeneration.current || version !== taskVersion.current) return false
+    setTasks(overview.tasks)
+    setCompletedCount(overview.closedCount ?? overview.completedCount)
+    setTaskRevision(value => value + 1)
+    lastTaskDay.current = requestedDay
+    return true
+  }
+
   function refreshTaskGoalLinks() {
-    void getTaskOverview().then(overview => {
-      setTasks(overview.tasks)
-      setCompletedCount(overview.closedCount ?? overview.completedCount)
-      setTaskRevision(value => value + 1)
-    }).catch(() => {
+    taskVersion.current++
+    void refreshTaskOverview().catch(() => {
       // The next navigation or goal mutation retries the task overview.
     })
   }
 
   function categoriesChanged(change: CategoryMutation) {
+    taskVersion.current++
     setTasks(current => current.map(task => {
       if (change.type === 'upsert' && task.category?.id === change.category.id) {
         return { ...task, category: change.category }
@@ -186,11 +217,7 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
 
     async function loadTasks() {
       try {
-        const loadedTasks = await getTaskOverview(controller.signal)
-        if (!controller.signal.aborted) {
-          setTasks(loadedTasks.tasks)
-          setCompletedCount(loadedTasks.closedCount ?? loadedTasks.completedCount)
-        }
+        await refreshTaskOverview(controller.signal)
       } catch {
         if (!controller.signal.aborted) {
           setLoadError('Nie udało się pobrać zadań. Sprawdź, czy backend działa, i odśwież stronę.')
@@ -204,43 +231,6 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
 
     void loadTasks()
     return () => controller.abort()
-  }, [])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    const day = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw' }).format(new Date())
-    let lastDay = day()
-    let refreshing = false
-    async function refreshPriorities() {
-      const today = day()
-      if (today === lastDay || refreshing || document.visibilityState === 'hidden') return
-      refreshing = true
-      try {
-        const overview = await getTaskOverview(controller.signal)
-        if (controller.signal.aborted) return
-        const promoted = new Map(overview.tasks.filter(task => task.inFocus).map(task => [task.id, task]))
-        // Preserve local edits and loaded history while applying automatic promotions.
-        setTasks(current => [...current.filter(task => !task.challenge).map(task => {
-          const remote = promoted.get(task.id)
-          return remote && !task.completed && !task.inFocus && task.dueDate === remote.dueDate
-            ? { ...task, inFocus: true } : task
-        }), ...overview.tasks.filter(task => task.challenge)])
-        setCompletedCount(overview.closedCount ?? overview.completedCount)
-        setTaskRevision(value => value + 1)
-        lastDay = today
-      } catch {
-        // Retry on the next tick or when the app becomes visible again.
-      } finally { refreshing = false }
-    }
-    const timer = window.setInterval(() => void refreshPriorities(), 60_000)
-    document.addEventListener('visibilitychange', refreshPriorities)
-    window.addEventListener('focus', refreshPriorities)
-    return () => {
-      controller.abort()
-      window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', refreshPriorities)
-      window.removeEventListener('focus', refreshPriorities)
-    }
   }, [])
 
   // The listeners must keep the request gate created for this mounted app instance.
@@ -258,8 +248,8 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
   }, [])
   // oxlint-enable react-hooks/exhaustive-deps
 
-  const focusTasks = sortActiveTasks(tasks.filter((task) => !task.completed && task.inFocus))
-  const backlogTasks = sortActiveTasks(tasks.filter((task) => !task.completed && !task.inFocus))
+  const focusTasks = sortActiveTasks(tasks.filter((task) => !taskIsClosed(task) && task.inFocus))
+  const backlogTasks = sortActiveTasks(tasks.filter((task) => !taskIsClosed(task) && !task.inFocus))
   const completedTasks = tasks.filter((task) => task.completed).sort((a, b) =>
     (b.completedAt ? Date.parse(b.completedAt) : 0) - (a.completedAt ? Date.parse(a.completedAt) : 0)
     || b.id - a.id,
@@ -306,34 +296,38 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
 
   async function addTask(title: string, taskPoints: number, description: string, dueDate: string, dueTime: string,
     categoryId: number | null, goalId: number | null, inFocus: boolean) {
-    const task = await createTask(title, taskPoints, description, dueDate, dueTime, categoryId, goalId, inFocus)
+    const task = await taskWrite(() => createTask(title, taskPoints, description, dueDate, dueTime, categoryId, goalId, inFocus))
     setTasks((currentTasks) => [...currentTasks, task])
     setTaskRevision(value => value + 1)
   }
 
   async function addChallenge(input: ChallengeInput) {
-    const task = await createChallenge(input)
+    const task = await taskWrite(() => createChallenge(input))
     setTasks(current => [...current, task])
     setTaskRevision(value => value + 1)
-    setCreatingChallenge(false)
+    creatingChallenge?.onCreated?.()
+    setCreatingChallenge(null)
   }
 
   async function saveChallenge(id: number, input: ChallengeInput) {
-    const updated = await updateChallenge(id, input)
+    const updated = await taskWrite(() => updateChallenge(id, input), id)
     setTasks(current => current.map(task => task.id === id ? updated : task))
     setEditingTaskId(null)
     setTaskRevision(value => value + 1)
+    return updated
   }
 
   async function saveChallengeProgress(id: number, progress: number) {
     try {
-      const updated = await updateChallengeProgress(id, progress)
-      setTasks(current => current.flatMap(task => task.id !== id ? [task] : updated.completed ? [] : [updated]))
+      const updated = await taskWrite(() => updateChallengeProgress(id, progress), id)
+      setTasks(current => [...current.filter(task => task.id !== id), ...(!updated.completed ? [updated] : [])])
       if (updated.completed) {
         setCompletedCount(count => count + 1)
         setLastCompletedTask(updated)
       }
       setTaskRevision(value => value + 1)
+      await refreshTaskOverview().catch(() => false)
+      return updated
     } finally { await refreshAccount() }
   }
 
@@ -341,8 +335,8 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
     if (document.visibilityState === 'hidden') return
     void externalRefresh(async () => {
       setHabitSyncRevision(value => value + 1)
-      await refreshAccount(undefined, false)
-    })
+      await Promise.all([refreshAccount(undefined, false), refreshTaskOverview().catch(() => false)])
+    }, Date.now(), habitToday() !== lastTaskDay.current)
   }
 
   async function redeemPurchase(id: number) {
@@ -386,8 +380,9 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
   async function saveTask(title: string, taskPoints: number, description: string, dueDate: string, dueTime: string,
     categoryId: number | null, goalId: number | null) {
     if (editingTaskId === null) return
-    const updatedTask = await updateTask(editingTaskId, title, taskPoints, description, dueDate, dueTime,
-      categoryId, goalId)
+    const id = editingTaskId
+    const updatedTask = await taskWrite(() => updateTask(id, title, taskPoints, description, dueDate, dueTime,
+      categoryId, goalId), id)
     setTasks((currentTasks) =>
       currentTasks.map((task) =>
         task.id === editingTaskId && !task.completed
@@ -401,7 +396,7 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
 
   async function removeTask(taskId: number) {
     const task = tasks.find(item => item.id === taskId) ?? await getTask(taskId)
-    await deleteTask(taskId)
+    await taskWrite(() => deleteTask(taskId), taskId)
     setTasks((currentTasks) => currentTasks.filter((task) => task.id !== taskId))
     if (task.completed || (task.challenge && challengeStatus(task.challenge) === 'FAILED')) setCompletedCount(count => Math.max(0, count - 1))
     setLastCompletedTask(current => current?.id === taskId ? null : current)
@@ -409,10 +404,11 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
   }
 
   async function toggleFocus(taskId: number) {
-    const task = tasks.find((task) => task.id === taskId)
-    if (!task) return
-    const updatedTask = await updateTaskFocus(taskId, !task.inFocus)
+    const task = tasks.find((task) => task.id === taskId) ?? await getTask(taskId)
+    const updatedTask = await taskWrite(() => updateTaskFocus(taskId, !task.inFocus), taskId)
     setTasks((currentTasks) => currentTasks.map((item) => item.id === taskId ? updatedTask : item))
+    setTaskRevision(value => value + 1)
+    return updatedTask
   }
 
   async function toggleTask(taskId: number) {
@@ -420,7 +416,7 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
     completionRequests.current.add(taskId)
     try {
       const task = await getTask(taskId)
-      const updatedTask = await updateTaskCompletion(taskId, !task.completed)
+      const updatedTask = await taskWrite(() => updateTaskCompletion(taskId, !task.completed), taskId)
       setTasks(current => [...current.filter(item => item.id !== taskId), ...(!updatedTask.completed ? [updatedTask] : [])].sort((a, b) => a.id - b.id))
       setCompletedCount(count => Math.max(0, count + (updatedTask.completed ? 1 : -1)))
       if (updatedTask.completed) setLastCompletedTask(updatedTask)
@@ -489,7 +485,7 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
             editingTaskId={editingTaskId}
             onToggleTask={toggleTask}
             onDelete={removeTask}
-            onToggleFocus={toggleFocus}
+            onToggleFocus={async id => { await toggleFocus(id) }}
             onStartEditing={startEditing}
             onSave={saveTask}
             onSaveChallenge={saveChallenge}
@@ -498,7 +494,7 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
             headerAction={section.id === 'focus' || section.id === 'backlog' ? (
               <div className="challenge-section-actions">
               {section.id === 'backlog' && <button type="button" className="secondary-button"
-                disabled={editingTaskId !== null} onClick={() => setCreatingChallenge(true)}>+ Wyzwanie</button>}
+                disabled={editingTaskId !== null} onClick={() => setCreatingChallenge({ goalId: null })}>+ Wyzwanie</button>}
               <button
                 type="button"
                 className="add-task-header-button"
@@ -525,16 +521,17 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
             )}
           </TaskSection>
         ))}
-        {creatingChallenge && <ChallengeForm onSave={addChallenge} onCancel={() => setCreatingChallenge(false)} />}
-        {lastCompletedTask && (
-          <CompletionNotice
-            key={lastCompletedTask.id}
-            task={lastCompletedTask}
-            onUndo={toggleTask}
-            onDismiss={() => setLastCompletedTask(null)}
-          />
-        )}
+        {creatingChallenge && <ChallengeForm initialGoalId={creatingChallenge.goalId}
+          onSave={addChallenge} onCancel={() => setCreatingChallenge(null)} />}
       </div>
+      {lastCompletedTask && (activePage === 'tasks' || (activePage === 'goals' && lastCompletedTask.challenge)) && (
+        <CompletionNotice
+          key={lastCompletedTask.id}
+          task={lastCompletedTask}
+          onUndo={toggleTask}
+          onDismiss={() => setLastCompletedTask(null)}
+        />
+      )}
       <div id="habits-page" hidden={activePage !== 'habits'}>
         <HabitsPage onOpenHistory={openHabitHistory} journalEditor={habitJournalEditor} goalLinksRevision={habitGoalRevision} categoryRevision={categoryRevision}
           onHabitChanged={() => setHabitGoalRevision(value => value + 1)}
@@ -553,6 +550,8 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
         onYearChange={year => { if (route.habitId !== null) changeRoute(habitHistoryPath(route.habitId, year)) }} />}
       <div id="goals-page" hidden={activePage !== 'goals'}>
         <GoalsPage navigationRef={goalJournalEditor} taskRevision={taskRevision} tasksDisabled={editingTaskId !== null} onToggleTask={toggleTask}
+          onSaveChallenge={saveChallenge} onChallengeProgress={saveChallengeProgress} onChallengeFocus={toggleFocus} onDeleteTask={removeTask}
+          onCreateChallenge={(goalId, _trigger, onCreated) => setCreatingChallenge({ goalId, onCreated })}
           onGoalLinksChanged={refreshTaskGoalLinks}
           habitRevision={habitGoalRevision}
           onHabitPointsChanged={balance => { accountRequest.current++; setPoints(balance) }}

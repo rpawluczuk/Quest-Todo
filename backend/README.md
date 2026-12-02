@@ -60,6 +60,12 @@ osiągnięcie celu, więc dla niepowodzenia pozostaje `false`. W `/api/tasks/ove
 `completedCount` nadal liczy sukcesy, a `closedCount` obejmuje także nieudane wyzwania.
 Historia zawiera oba rodzaje zakończenia.
 
+Picker celu (`GET /api/goals/{goalId}/tasks/available`) rozdziela zadania do zrobienia
+i zakończone. `completed=false` zwraca zwykłe niewykonane zadania oraz wyzwania
+zaplanowane lub aktywne. `completed=true` obejmuje także wyzwania po terminie,
+z zachowaniem ich częściowego wyniku i statusem `FAILED` (ich pole `completed`
+nadal pozostaje `false`). Odczyt zadań przypiętych do celu zawiera pełną historię.
+
 ## Uruchomienie lokalne
 
 1. Uruchom Docker Desktop.

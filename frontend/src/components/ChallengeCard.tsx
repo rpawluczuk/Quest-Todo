@@ -1,27 +1,28 @@
 import { useEffect, useId, useRef, useState, type SubmitEvent } from 'react'
 import { NotebookPen, Swords } from 'lucide-react'
 import type { Task, ChallengeInput } from '../types/Task'
-import { challengeStatus, parseChallengeQuantity, progressError } from '../challenge'
+import { challengeStatus, challengeStatusLabels, parseChallengeQuantity, progressError } from '../challenge'
 import ChallengeForm from './ChallengeForm'
 import CategoryMarker, { CategoryCardDetail } from './CategoryMarker'
 import TaskActionsMenu from './TaskActionsMenu'
 
-const labels = { PLANNED: 'Zaplanowane', ACTIVE: 'Aktywne', SUCCEEDED: 'Sukces', FAILED: 'Nieudane' }
 const quantity = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 3 })
 const date = new Intl.DateTimeFormat('pl-PL', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Warsaw' })
 const formatDate = (key: string) => date.format(new Date(`${key}T12:00:00Z`))
 
 export default function ChallengeCard({ task, isEditing, disabled, onStartEditing, onCancel,
-  onSave, onProgress, onToggleFocus, onDelete }: {
+  onSave, onProgress, onToggleFocus, onDelete, readOnly = false, onDetach }: {
   readonly task: Task
   readonly isEditing: boolean
   readonly disabled: boolean
   readonly onStartEditing: (id: number) => void
   readonly onCancel: () => void
-  readonly onSave: (id: number, input: ChallengeInput) => Promise<void>
-  readonly onProgress: (id: number, progress: number) => Promise<void>
-  readonly onToggleFocus: (id: number) => Promise<void>
+  readonly onSave: (id: number, input: ChallengeInput) => Promise<unknown>
+  readonly onProgress: (id: number, progress: number) => Promise<unknown>
+  readonly onToggleFocus: (id: number) => Promise<unknown>
   readonly onDelete: (id: number) => Promise<void>
+  readonly readOnly?: boolean
+  readonly onDetach?: () => Promise<void>
 }) {
   const challenge = task.challenge!
   const status = challengeStatus(challenge)
@@ -48,7 +49,7 @@ export default function ChallengeCard({ task, isEditing, disabled, onStartEditin
     wasEditing.current = isEditing
   }, [isEditing])
 
-  async function act(action: () => Promise<void>): Promise<boolean> {
+  async function act(action: () => Promise<unknown>): Promise<boolean> {
     if (busyRef.current) return false
     busyRef.current = true
     setBusy(true)
@@ -81,7 +82,7 @@ export default function ChallengeCard({ task, isEditing, disabled, onStartEditin
 
   return <li ref={card} className={`task-card challenge-card${task.inFocus ? ' challenge-card-focus' : ''}`}
     aria-busy={busy}>
-    {isEditing && <ChallengeForm task={task} onSave={input => onSave(task.id, input)} onCancel={onCancel} />}
+    {isEditing && !readOnly && <ChallengeForm task={task} onSave={async input => { await onSave(task.id, input) }} onCancel={onCancel} />}
     <div className="challenge-card-heading">
       <Swords size={19} aria-hidden="true" />
       {task.description ? <button type="button" className="task-card-title" ref={titleButton}
@@ -90,15 +91,16 @@ export default function ChallengeCard({ task, isEditing, disabled, onStartEditin
         {task.title} <NotebookPen size={15} aria-label="Zawiera notatkę" />
       </button> : <span className="task-card-title">{task.title}</span>}
     </div>
-    <TaskActionsMenu itemTitle={task.title} itemType="wyzwania" disabled={blocked} actions={[
+    {!readOnly && <TaskActionsMenu itemTitle={task.title} itemType="wyzwania" disabled={blocked} actions={[
       ...(!closed ? [{ label: 'Edytuj', icon: 'pencil' as const, onSelect: () => onStartEditing(task.id) }] : []),
       ...(status === 'ACTIVE' ? [{ label: task.inFocus ? 'Do pozostałych' : 'Do priorytetów',
         icon: task.inFocus ? 'arrow-down' as const : 'arrow-up' as const,
         onSelect: () => { void act(() => onToggleFocus(task.id)) } }] : []),
+      ...(onDetach ? [{ label: 'Odepnij od celu', onSelect: () => { void act(onDetach) } }] : []),
       { label: 'Usuń', icon: 'trash-2', destructive: true, onSelect: () => { void act(() => onDelete(task.id)) } },
-    ]} />
+    ]} />}
     <div className="challenge-card-meta">
-      <span className="challenge-kind">Wyzwanie · {labels[status]}</span>
+      <span className="challenge-kind">Wyzwanie · {challengeStatusLabels[status]}</span>
       <span>{formatDate(challenge.startDate)} – {formatDate(challenge.endDate)}</span>
       {(task.goalTitle || task.category) && <div className="task-card-inline-metadata">
         {task.category && <CategoryMarker category={task.category} className="task-category-marker" />}
@@ -112,10 +114,10 @@ export default function ChallengeCard({ task, isEditing, disabled, onStartEditin
       <progress value={challenge.progress} max={challenge.target} aria-label={`Postęp wyzwania: ${task.title}`} />
       <div className="challenge-progress-actions">
         <span>{status === 'FAILED' ? 'Nagroda przepadła' : status === 'SUCCEEDED' ? `Zdobyto ${task.points} pkt` : `${task.points} pkt za ukończenie`}</span>
-        {status === 'ACTIVE' && !editingProgress && <button type="button" ref={progressButton} className="secondary-button"
+        {status === 'ACTIVE' && !readOnly && !editingProgress && <button type="button" ref={progressButton} className="secondary-button"
           disabled={blocked} onClick={openProgress}>Zmień postęp</button>}
       </div>
-      {status === 'ACTIVE' && editingProgress && <form className="challenge-progress-form" onSubmit={submit} noValidate>
+      {status === 'ACTIVE' && !readOnly && editingProgress && <form className="challenge-progress-form" onSubmit={submit} noValidate>
         <label className="form-field"><span>Łączny wynik ({challenge.unit})</span>
           <input ref={progressInput} type="text" inputMode="decimal" value={value} disabled={blocked}
             onChange={event => { setValue(event.target.value); setInvalid('') }}

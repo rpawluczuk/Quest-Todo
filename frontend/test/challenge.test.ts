@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { challengeDraft, challengeInput, challengeStatus, parseChallengeQuantity, progressError, validateChallenge } from '../src/challenge.ts'
+import { challengeDraft, challengeInput, challengeStatus, parseChallengeQuantity, progressError, validateChallenge, taskIsClosed } from '../src/challenge.ts'
 import type { Task } from '../src/types/Task.ts'
 
 const today = '2026-12-02'
@@ -54,4 +54,12 @@ test('date-derived state stays closed after deadline but preserves success', () 
   assert.equal(challengeStatus(task.challenge!, '2026-12-07'), 'ACTIVE')
   assert.equal(challengeStatus(task.challenge!, '2026-12-08'), 'FAILED')
   assert.equal(challengeStatus({ ...task.challenge!, status: 'SUCCEEDED' }, '2026-12-08'), 'SUCCEEDED')
+})
+
+test('goal pending counts exclude failed challenges without treating them as successful tasks', () => {
+  assert.equal(taskIsClosed(task, '2026-12-07'), false)
+  assert.equal(taskIsClosed(task, '2026-12-08'), true)
+  assert.equal(task.completed, false)
+  assert.equal(taskIsClosed({ ...task, challenge: null }, '2026-12-08'), false)
+  assert.equal(taskIsClosed({ ...task, completed: true }, '2026-12-02'), true)
 })

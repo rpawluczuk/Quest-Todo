@@ -1,6 +1,6 @@
 import type { JournalEditorHandle } from '../components/useJournalEditor'
 import { Fragment, useImperativeHandle, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type SubmitEvent } from 'react'
-import { CalendarClock, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Flag, History, Link2, Plus, PlusCircle, Target } from 'lucide-react'
+import { CalendarClock, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Flag, History, Link2, Plus, PlusCircle, Target, Swords } from 'lucide-react'
 import { createGoal, deleteGoal, getGoal, getGoalEntries, getGoals, getMilestones, updateGoal, updateGoalCompletion, type Milestone } from '../api/goalApi'
 import { createGoalJournalStore } from '../goalJournal'
 import GoalJournal, { type GoalJournalHandle } from '../components/GoalJournal'
@@ -34,12 +34,13 @@ function definitionError(currentState: string, desiredOutcome: string): string {
 
 type GoalTab = GoalSection
 
-export default function GoalsPage({ onHabitGoalLinksChanged, onCreateTask, onCreateHabit, habitRevision, onHabitPointsChanged,
+export default function GoalsPage({ onHabitGoalLinksChanged, onCreateTask, onCreateHabit, onCreateChallenge, habitRevision, onHabitPointsChanged,
   navigationRef, ...taskProps }: GoalTasksProps & {
   navigationRef: RefObject<JournalEditorHandle | null>
   onHabitGoalLinksChanged: () => void
   onCreateTask: (goalId: number, trigger: HTMLButtonElement, onCreated: () => void) => void
   onCreateHabit: (goalId: number, trigger: HTMLButtonElement, onCreated: () => void) => void
+  onCreateChallenge: (goalId: number, trigger: HTMLButtonElement, onCreated: () => void) => void
   habitRevision: number
   onHabitPointsChanged: (balance: number) => void
 }) {
@@ -646,6 +647,17 @@ export default function GoalsPage({ onHabitGoalLinksChanged, onCreateTask, onCre
                     <small>{activeTab === 'tasks' ? 'Nowe zadanie przypisane do tego celu'
                       : 'Nowy nawyk przypisany do tego celu'}</small></span>
                 </button>
+                {activeTab === 'tasks' && <button type="button" role="menuitem" onClick={() => {
+                  setActionMenu(null)
+                  const trigger = sectionActionTrigger.current
+                  if (trigger) {
+                    trigger.focus()
+                    onCreateChallenge(goal.id, trigger, () => setCreationNotice('Utworzono nowe wyzwanie.'))
+                  }
+                }}>
+                  <Swords aria-hidden="true" />
+                  <span><strong>Utwórz wyzwanie</strong><small>Wyzwanie przypisane do tego celu</small></span>
+                </button>}
                 <button type="button" role="menuitem" onClick={() => {
                   setActionMenu(null)
                   sectionActions.current.get(activeActionKey)?.activate()

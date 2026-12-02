@@ -34,6 +34,16 @@ try {
     else if (path === '/api/categories') body = [category]
     else if (path === '/api/goals') body = [goal]
     else if (path === '/api/goals/11/tasks') body = tasks.filter(task => task.goalId === 11)
+    else if (path === '/api/goals/11/tasks/available') {
+      const completed = new URL(request.url()).searchParams.get('completed') === 'true'
+      body = { tasks: tasks.filter(task => task.goalId !== 11 && (task.completed || task.challenge.status === 'FAILED') === completed), hasMore: false }
+    }
+    else if (/^\/api\/goals\/11\/tasks\/\d+$/.test(path)) {
+      const task = tasks.find(task => task.id === Number(path.split('/')[5]))
+      task.goalId = method === 'PUT' ? 11 : null
+      task.goalTitle = task.goalId ? goal.title : null
+      return route.fulfill({ status: 204 })
+    }
     else if (path === '/api/tasks/overview') body = { tasks: tasks.filter(task => !task.completed && task.challenge.status !== 'FAILED'),
       completedCount: tasks.filter(task => task.completed).length,
       closedCount: tasks.filter(task => task.completed || task.challenge.status === 'FAILED').length }
@@ -158,6 +168,69 @@ try {
   assert.equal(await page.getByRole('button', { name: '+ Wyzwanie', exact: true }).evaluate(element => element === document.activeElement), true)
   await page.setViewportSize({ width: 320, height: 850 })
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
+  await page.locator('.completion-notice').getByRole('button', { name: 'Zamknij powiadomienie', exact: true }).click()
+
+  const nav = page.getByRole('navigation', { name: 'Widoki aplikacji' })
+  await nav.getByRole('button', { name: 'Cele', exact: true }).click()
+  await page.getByRole('button', { name: 'Certyfikacja Spring', exact: true }).click()
+  await page.locator('#goal-tab-tasks-11').click()
+  const goalTasks = page.locator('#goal-tasks-11')
+  await goalTasks.getByRole('button', { name: 'Historia wyzwań (1)', exact: true }).click()
+  await goalTasks.getByText('Zdobyto 50 pkt', { exact: true }).waitFor()
+  assert.equal(await page.locator('#goal-tab-tasks-11 .goal-tab-count').textContent(), '0')
+
+  await page.locator('.goal-tabs-add:visible').click()
+  await page.getByRole('menuitem', { name: 'Utwórz wyzwanie', exact: false }).click()
+  dialog = page.getByRole('dialog', { name: 'Nowe wyzwanie', exact: true })
+  await dialog.getByRole('combobox', { name: 'Wybierz cel', exact: true }).getByText('Certyfikacja Spring').waitFor()
+  await dialog.getByLabel('Nazwa wyzwania').fill('Wyzwanie z celu')
+  await dialog.getByLabel('Cel ilościowy').fill('2')
+  await dialog.getByLabel('Jednostka').fill('lekcje')
+  await dialog.locator('input[type=date]').last().fill(today)
+  await dialog.getByRole('button', { name: 'Utwórz wyzwanie', exact: true }).click()
+  await dialog.waitFor({ state: 'detached' })
+  const linked = goalTasks.locator('.challenge-card').filter({ hasText: 'Wyzwanie z celu' })
+  await linked.waitFor()
+  assert.equal(tasks.find(task => task.id === 101).goalId, 11)
+  await linked.getByRole('button', { name: 'Zmień postęp', exact: true }).click()
+  await linked.getByLabel('Łączny wynik', { exact: false }).fill('1')
+  await linked.getByRole('button', { name: 'Zapisz postęp', exact: true }).click()
+  await linked.getByText('1 / 2 lekcje', { exact: true }).waitFor()
+  await nav.getByRole('button', { name: 'Zadania', exact: true }).click()
+  await page.locator('#focus-content .challenge-card').filter({ hasText: 'Wyzwanie z celu' }).getByText('1 / 2 lekcje', { exact: true }).waitFor()
+  await nav.getByRole('button', { name: 'Cele', exact: true }).click()
+  await linked.getByRole('button', { name: 'Więcej opcji', exact: false }).click()
+  await linked.getByRole('menuitem', { name: 'Do pozostałych', exact: true }).click()
+  await nav.getByRole('button', { name: 'Zadania', exact: true }).click()
+  await page.locator('#backlog-content .challenge-card').filter({ hasText: 'Wyzwanie z celu' }).waitFor()
+  await nav.getByRole('button', { name: 'Cele', exact: true }).click()
+  await linked.getByRole('button', { name: 'Więcej opcji', exact: false }).click()
+  await linked.getByRole('menuitem', { name: 'Odepnij od celu', exact: true }).click()
+  await linked.waitFor({ state: 'detached' })
+
+  await page.locator('.goal-tabs-add:visible').click()
+  await page.getByRole('menuitem', { name: 'Przypnij istniejące', exact: false }).click()
+  const picker = page.getByRole('dialog', { name: 'Przypnij zadania', exact: true })
+  await picker.getByRole('button', { name: 'Przypnij zadanie: Wyzwanie z celu', exact: true }).click()
+  assert.equal(await picker.getByText('Zamknięta nauka', { exact: true }).count(), 0)
+  await picker.getByRole('button', { name: 'Pokaż zakończone', exact: true }).click()
+  const candidate = picker.locator('.goal-available-task').filter({ hasText: 'Zamknięta nauka' })
+  await candidate.getByText('Wyzwanie · Nieudane · 2/3 lekcje', { exact: true }).waitFor()
+  await candidate.getByRole('button', { name: 'Przypnij zadanie: Zamknięta nauka', exact: true }).click()
+  await picker.getByRole('button', { name: 'Gotowe', exact: true }).click()
+  await goalTasks.getByRole('button', { name: 'Historia wyzwań (2)', exact: true }).waitFor()
+  await goalTasks.getByText('Nagroda przepadła').waitFor()
+  await page.waitForFunction(() => document.querySelector('#goal-tab-tasks-11 .goal-tab-count')?.textContent === '1')
+  await linked.getByRole('button', { name: 'Zmień postęp', exact: true }).click()
+  await linked.getByLabel('Łączny wynik', { exact: false }).fill('2')
+  await linked.getByRole('button', { name: 'Zapisz postęp', exact: true }).click()
+  await goalTasks.getByRole('button', { name: 'Historia wyzwań (3)', exact: true }).waitFor()
+  await page.locator('.completion-notice:visible').getByText('Wyzwanie ukończone (+10 pkt):', { exact: false }).waitFor()
+  assert.equal(await page.locator('.completion-notice:visible').getByRole('button', { name: 'Cofnij', exact: true }).count(), 0)
+  assert.equal(points, 60)
+  await page.locator('.completion-notice').getByRole('button', { name: 'Zamknij powiadomienie', exact: true }).click()
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
+  await goalTasks.screenshot({ path: '../work/challenge-goal-history.png' })
   assert.deepEqual(errors, [])
-  console.log('PASS: challenge form, validation, goal/category/note, editing, progress, failure recovery, full reward, history, discard and mobile layout')
+  console.log('PASS: challenge form, progress, full reward, goal creation, shared counters, focus, detach, closed picker, history and mobile layout')
 } finally { await browser.close() }

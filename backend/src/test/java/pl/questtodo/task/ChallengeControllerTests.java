@@ -222,4 +222,29 @@ class ChallengeControllerTests {
     }
 
     private long balance() { return jdbc.queryForObject("SELECT points FROM users WHERE id = 1", Long.class); }
+
+    @Test
+    void goalPickerSeparatesExpiredChallengesFromPendingTasksAndRetainsTheirResult() throws Exception {
+        jdbc.update("INSERT INTO goals(id,user_id,title) VALUES (8764,1,'Goal')");
+        try {
+            long failed = create(today, today);
+            progress(failed, "2", 200);
+            long planned = create(today.plusDays(2), today.plusDays(3));
+            doReturn(today.plusDays(1)).when(priorities).today();
+            mvc.perform(get("/api/goals/8764/tasks/available?completed=false&query=Spring"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.tasks.length()").value(1))
+                    .andExpect(jsonPath("$.tasks[0].id").value(planned));
+            mvc.perform(get("/api/goals/8764/tasks/available?completed=true&query=Spring"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.tasks.length()").value(1))
+                    .andExpect(jsonPath("$.tasks[0].id").value(failed))
+                    .andExpect(jsonPath("$.tasks[0].completed").value(false))
+                    .andExpect(jsonPath("$.tasks[0].challenge.progress").value(2))
+                    .andExpect(jsonPath("$.tasks[0].challenge.status").value("FAILED"));
+            mvc.perform(put("/api/goals/8764/tasks/{id}", failed)).andExpect(status().isNoContent());
+            mvc.perform(get("/api/goals/8764/tasks"))
+                    .andExpect(jsonPath("$[0].id").value(failed))
+                    .andExpect(jsonPath("$[0].challenge.progress").value(2));
+            assertEquals(0L, balance());
+        } finally { jdbc.update("DELETE FROM goals WHERE id = 8764"); }
+    }
 }
