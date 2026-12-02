@@ -21,7 +21,9 @@ W trybie developerskim żądania `/api` przechodzą przez proxy Vite.
 
 ## Wyzwania
 
-Przycisk `+ Wyzwanie` znajduje się przy nagłówku „Pozostałe zadania”. Formularz
+Przycisk `+ Dodaj` przy „Moich priorytetach” i „Pozostałych zadaniach” otwiera menu
+z wyborem `Zadanie` lub `Wyzwanie`. Zwykłe zadanie trafia do wybranej sekcji;
+priorytet wyzwania wynika z jego okresu. Formularz wyzwania
 korzysta z dotychczasowej notatki oraz wyboru celu i kategorii. Dodatkowo wymaga
 punktów za ukończenie, celu ilościowego, jednostki i dat od–do. Rozpoczęte wyzwanie
 zachowuje datę startu. Niezapisane zmiany wymagają potwierdzenia przed zamknięciem.

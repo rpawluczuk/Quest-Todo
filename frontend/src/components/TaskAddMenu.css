@@ -1,0 +1,35 @@
+.task-add { position: relative; flex-shrink: 0; }
+.task-add .task-add-trigger { display: flex; align-items: center; gap: 5px; min-height: 40px; }
+.task-add-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  width: min(280px, calc(100vw - 64px));
+  padding: 4px;
+  border: 1px solid var(--color-primary-border);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 8px 24px #29194224;
+}
+.task-add-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #332d3f;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.task-add-menu button:hover { background: var(--color-primary-soft); }
+.task-add-menu button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.task-add-menu button > svg { flex-shrink: 0; color: var(--color-primary); }
+.task-add-menu button > span { display: grid; gap: 3px; }
+.task-add-menu strong { font-size: 0.875rem; font-weight: 600; }
+.task-add-menu small { color: #625b70; font-size: 0.75rem; line-height: 1.4; }

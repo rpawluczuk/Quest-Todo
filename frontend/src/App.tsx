@@ -15,6 +15,7 @@ import HabitsPage from './pages/HabitsPage'
 import GoalsPage from './pages/GoalsPage'
 import type { TaskSectionData } from './types/TaskSectionData'
 import TaskSection from './components/TaskSection'
+import TaskAddMenu from './components/TaskAddMenu'
 import Header from './components/Header'
 import CreateTaskForm, { type CreateTaskFormHandle } from './components/CreateTaskForm'
 import type { CreateHabitFormHandle } from './components/CreateHabitForm'
@@ -492,23 +493,9 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
             onChallengeProgress={saveChallengeProgress}
             onCancel={cancelEditing}
             headerAction={section.id === 'focus' || section.id === 'backlog' ? (
-              <div className="challenge-section-actions">
-              {section.id === 'backlog' && <button type="button" className="secondary-button"
-                disabled={editingTaskId !== null} onClick={() => setCreatingChallenge({ goalId: null })}>+ Wyzwanie</button>}
-              <button
-                type="button"
-                className="add-task-header-button"
-                aria-label={section.id === 'focus' ? 'Dodaj priorytet' : 'Dodaj zadanie'}
-                title={section.id === 'focus' ? 'Dodaj priorytet' : 'Dodaj zadanie'}
-                aria-controls="create-task-form"
-                onClick={(event) => createTaskForm.current?.open(event.currentTarget, section.id === 'focus' ? 'focus' : 'backlog')}
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-                  strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M12 5v14M5 12h14" />
-                </svg>
-              </button>
-              </div>
+              <TaskAddMenu target={section.id} disabled={editingTaskId !== null}
+                onTask={trigger => createTaskForm.current?.open(trigger, section.id === 'focus' ? 'focus' : 'backlog')}
+                onChallenge={() => setCreatingChallenge({ goalId: null })} />
             ) : undefined}
           >
             {section.id === 'backlog' && (
