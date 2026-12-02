@@ -21,7 +21,7 @@ W trybie developerskim żądania `/api` przechodzą przez proxy Vite.
 
 ## Wyzwania
 
-Przycisk `+ Dodaj` przy „Moich priorytetach” i „Pozostałych zadaniach” otwiera menu
+Przycisk `+` przy „Moich priorytetach” i „Pozostałych zadaniach” otwiera menu
 z wyborem `Zadanie` lub `Wyzwanie`. Zwykłe zadanie trafia do wybranej sekcji;
 priorytet wyzwania wynika z jego okresu. Formularz wyzwania
 korzysta z dotychczasowej notatki oraz wyboru celu i kategorii. Dodatkowo wymaga

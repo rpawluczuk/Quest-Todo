@@ -117,7 +117,7 @@ export default function ChallengeCard({ task, isEditing, disabled, onStartEditin
         {status === 'ACTIVE' && !readOnly && !editingProgress && <button type="button" ref={progressButton} className="secondary-button"
           disabled={blocked} onClick={openProgress}>Zmień postęp</button>}
       </div>
-      {status === 'ACTIVE' && !readOnly && editingProgress && <form className="challenge-progress-form" onSubmit={submit} noValidate>
+      {status === 'ACTIVE' && !readOnly && editingProgress && <form className="task-form challenge-progress-form" onSubmit={submit} noValidate>
         <label className="form-field"><span>Łączny wynik ({challenge.unit})</span>
           <input ref={progressInput} type="text" inputMode="decimal" value={value} disabled={blocked}
             onChange={event => { setValue(event.target.value); setInvalid('') }}

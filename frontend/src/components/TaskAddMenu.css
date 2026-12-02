@@ -1,5 +1,4 @@
 .task-add { position: relative; flex-shrink: 0; }
-.task-add .task-add-trigger { display: flex; align-items: center; gap: 5px; min-height: 40px; }
 .task-add-menu {
   position: absolute;
   top: calc(100% + 6px);

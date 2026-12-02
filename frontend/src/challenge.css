@@ -59,7 +59,7 @@
 .challenge-card progress::-webkit-progress-value { background: var(--color-primary); border-radius: 8px; }
 .challenge-card progress::-moz-progress-bar { background: var(--color-primary); border-radius: 8px; }
 .challenge-progress-actions > span { color: #625b70; }
-.challenge-progress-form { display: grid; gap: 10px; margin-top: 14px; }
+.task-form.challenge-progress-form { grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 10px; margin-top: 14px; }
 .challenge-progress-form .task-actions { margin: 0; }
 .challenge-card-note { grid-column: 1 / -1; border-top: 1px solid #e9e5ef; padding-top: 8px; }
 .challenge-card-note > p { white-space: pre-wrap; overflow-wrap: anywhere; color: #625b70; }

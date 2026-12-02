@@ -58,7 +58,7 @@ export default function TaskAddMenu({ target, disabled, onTask, onChallenge }: {
   return <div ref={root} className="task-add" onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget)) close()
   }}>
-    <button ref={trigger} type="button" className="secondary-button task-add-trigger" aria-label={label}
+    <button ref={trigger} type="button" className="add-task-header-button" aria-label={label} title={label}
       disabled={disabled} aria-haspopup="menu" aria-expanded={visible} aria-controls={visible ? id : undefined}
       onClick={() => { firstItem.current = 0; setOpen(current => !current) }}
       onKeyDown={event => {
@@ -68,7 +68,7 @@ export default function TaskAddMenu({ target, disabled, onTask, onChallenge }: {
           setOpen(true)
         }
       }}>
-      <Plus size={16} aria-hidden="true" />Dodaj
+      <Plus aria-hidden="true" />
     </button>
     {visible && <div ref={menu} className="task-add-menu" role="menu" id={id} aria-label={label} onKeyDown={navigate}>
       <button type="button" role="menuitem" tabIndex={-1} onClick={() => select('task')}>
