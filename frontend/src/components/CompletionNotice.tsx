@@ -28,12 +28,12 @@ export default function CompletionNotice({ task, onUndo, onDismiss }: Completion
   }
 
   return (
-    <aside className="completion-notice" aria-label="Ostatnio ukończone zadanie">
-      <p role="status">Zadanie ukończone: <strong>{task.title}</strong></p>
+    <aside className="completion-notice" aria-label={task.challenge ? 'Ostatnio ukończone wyzwanie' : 'Ostatnio ukończone zadanie'}>
+      <p role="status">{task.challenge ? `Wyzwanie ukończone (+${task.points} pkt): ` : 'Zadanie ukończone: '}<strong>{task.title}</strong></p>
       <div className="task-actions">
-        <button type="button" className="secondary-button" disabled={busy} onClick={() => void undo()}>
+        {!task.challenge && <button type="button" className="secondary-button" disabled={busy} onClick={() => void undo()}>
           {busy ? 'Cofanie…' : 'Cofnij'}
-        </button>
+        </button>}
         <button type="button" className="secondary-button" disabled={busy} onClick={onDismiss} aria-label="Zamknij powiadomienie">
           Zamknij
         </button>

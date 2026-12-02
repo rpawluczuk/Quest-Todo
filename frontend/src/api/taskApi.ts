@@ -1,7 +1,7 @@
-import type { Task } from '../types/Task'
+import type { Task, ChallengeInput } from '../types/Task'
 import { apiFetch } from './apiFetch'
 
-export async function getTaskOverview(signal?: AbortSignal): Promise<{ tasks: Task[]; completedCount: number }> {
+export async function getTaskOverview(signal?: AbortSignal): Promise<{ tasks: Task[]; completedCount: number; closedCount?: number }> {
   const response = await apiFetch('/api/tasks/overview', { signal })
   if (!response.ok) throw new Error('Nie udało się pobrać zadań.')
   return response.json()
@@ -58,6 +58,22 @@ export function updateTaskCompletion(id: number, completed: boolean): Promise<Ta
 
 export function updateTaskFocus(id: number, inFocus: boolean): Promise<Task> {
   return updateTaskState(id, 'focus', { inFocus })
+}
+
+export async function createChallenge(input: ChallengeInput): Promise<Task> {
+  const response = await apiFetch('/api/tasks/challenges', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+  })
+  if (!response.ok) throw new Error(await responseErrorMessage(response, 'Nie udało się utworzyć wyzwania'))
+  return response.json()
+}
+
+export function updateChallenge(id: number, input: ChallengeInput): Promise<Task> {
+  return updateTaskState(id, 'challenge', input)
+}
+
+export function updateChallengeProgress(id: number, progress: number): Promise<Task> {
+  return updateTaskState(id, 'progress', { progress })
 }
 
 export async function updateTask(id: number, title: string, points: number, description: string,

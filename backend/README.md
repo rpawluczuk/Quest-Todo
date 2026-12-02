@@ -11,7 +11,8 @@ Logowanie i aktualny wariant wdrożenia strony wraz z API:
 
 Wyzwanie jest wariantem zadania; korzysta z jego notatki (`description`), jednego
 celu (`goalId`), kategorii (`categoryId`) i punktów. Migracja V50 dodaje pola
-wyzwania bez zmieniania istniejących zadań. Formularz frontendu wymaga kolejnego etapu.
+wyzwania bez zmieniania istniejących zadań. Formularz i karta postępu są opisane
+w [dokumentacji frontendu](../frontend/README.md#wyzwania).
 
 - `POST /api/tasks/challenges` tworzy wyzwanie.
 - `PATCH /api/tasks/{id}/challenge` zapisuje pełny formularz wyzwania;

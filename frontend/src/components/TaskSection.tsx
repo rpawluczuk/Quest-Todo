@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { getTaskHistory } from '../api/taskApi'
-import type { Task } from '../types/Task'
+import type { Task, ChallengeInput } from '../types/Task'
 import type { TaskSectionData } from '../types/TaskSectionData'
 import TaskItem from './TaskItem'
+import ChallengeCard from './ChallengeCard'
 
 type TaskSectionProps = {
+  readonly onSaveChallenge: (id: number, input: ChallengeInput) => Promise<void>
+  readonly onChallengeProgress: (id: number, progress: number) => Promise<void>
   readonly onSubtaskCountsChange: (taskId: number, total: number, completed: number) => void
   readonly history?: { count: number; revision: number; onCount: (count: number) => void }
   readonly section: TaskSectionData
@@ -54,6 +57,8 @@ function TaskSection({
   headerAction,
   children,
   history,
+  onSaveChallenge,
+  onChallengeProgress,
 }: TaskSectionProps) {
   const { id, title, emptyState, tasks } = section
   const isCompletedSection = id === 'completed'
@@ -151,7 +156,10 @@ function TaskSection({
           </div>}
         </>}
         <ul className={`task-list${visibleTasks.length > 0 ? ' task-list-has-items' : ''}`}>
-          {visibleTasks.map((task) => (
+          {visibleTasks.map((task) => task.challenge ? <ChallengeCard key={task.id} task={task}
+            isEditing={editingTaskId === task.id} disabled={editingTaskId !== null}
+            onStartEditing={onStartEditing} onCancel={onCancel} onSave={onSaveChallenge}
+            onProgress={onChallengeProgress} onToggleFocus={onToggleFocus} onDelete={onDelete} /> : (
             <TaskItem
               onSubtaskCountsChange={(id, total, completed) => {
                 setHistoryTasks(current => current.map(task => task.id === id

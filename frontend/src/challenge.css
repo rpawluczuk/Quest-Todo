@@ -1,0 +1,77 @@
+.challenge-section-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.task-details-form .challenge-form-pair {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+.challenge-form .form-field:nth-child(2) { min-width: 0; }
+.challenge-form-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #625b70;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.challenge-card {
+  grid-template-areas: 'title menu' 'footer footer' 'primary primary';
+  row-gap: 10px;
+  padding: 14px;
+}
+.challenge-card-focus { border-color: var(--color-primary-border); }
+.challenge-card-heading {
+  grid-area: title;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  min-width: 0;
+}
+.challenge-card-heading > svg { flex-shrink: 0; color: var(--color-primary); margin-top: 2px; }
+.challenge-card-heading .task-card-title svg { display: inline-block; vertical-align: middle; color: var(--color-primary); }
+.challenge-card-meta {
+  grid-area: footer;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  color: #625b70;
+  font-size: 0.8rem;
+}
+.challenge-card-meta > .task-card-inline-metadata { flex-basis: 100%; }
+.challenge-kind { color: var(--color-primary); font-weight: 600; }
+.challenge-card-progress { grid-area: primary; min-width: 0; }
+.challenge-progress-heading,
+.challenge-progress-actions { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 0.85rem; }
+.challenge-progress-heading strong { overflow-wrap: anywhere; min-width: 0; }
+.challenge-card progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin: 8px 0 12px;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  appearance: none;
+  background: #e9e5ef;
+  color: var(--color-primary);
+}
+.challenge-card progress::-webkit-progress-bar { background: #e9e5ef; border-radius: 8px; }
+.challenge-card progress::-webkit-progress-value { background: var(--color-primary); border-radius: 8px; }
+.challenge-card progress::-moz-progress-bar { background: var(--color-primary); border-radius: 8px; }
+.challenge-progress-actions > span { color: #625b70; }
+.challenge-progress-form { display: grid; gap: 10px; margin-top: 14px; }
+.challenge-progress-form .task-actions { margin: 0; }
+.challenge-card-note { grid-column: 1 / -1; border-top: 1px solid #e9e5ef; padding-top: 8px; }
+.challenge-card-note > p { white-space: pre-wrap; overflow-wrap: anywhere; color: #625b70; }
+.challenge-card > .form-error { grid-column: 1 / -1; }
+@media (max-width: 420px) {
+  .task-details-form .challenge-form-pair { grid-template-columns: minmax(0, 1fr); }
+  .challenge-form.task-details-form { grid-template-columns: minmax(0, 1fr); }
+}

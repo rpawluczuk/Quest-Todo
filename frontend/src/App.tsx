@@ -4,8 +4,11 @@ import { HabitProvider } from './components/HabitProvider'
 import { getUser, getPurchases, purchaseReward, consumePurchase, type Purchase, type User } from './api/userApi'
 import { useEffect, useRef, useState } from 'react'
 import { createReward, deleteReward, getRewards, updateReward } from './api/rewardApi'
-import { createTask, deleteTask, getTask, getTaskOverview, updateTask, updateTaskCompletion, updateTaskFocus } from './api/taskApi'
-import type { Task } from './types/Task'
+import { createTask, deleteTask, getTask, getTaskOverview, updateTask, updateTaskCompletion, updateTaskFocus,
+  createChallenge, updateChallenge, updateChallengeProgress } from './api/taskApi'
+import type { Task, ChallengeInput } from './types/Task'
+import ChallengeForm from './components/ChallengeForm'
+import { challengeStatus } from './challenge'
 import type { Reward, RewardPurchaseType } from './types/Reward'
 import RewardsPage from './pages/RewardsPage'
 import HabitsPage from './pages/HabitsPage'
@@ -19,6 +22,7 @@ import CompletionNotice from './components/CompletionNotice'
 import { getTaskEmptyStates } from './taskEmptyState'
 import { sortActiveTasks } from './taskSorting'
 import './App.css'
+import './challenge.css'
 import type { Theme } from './theme'
 import type { CategoryMutation } from './categoryEvents'
 import { createRefreshGate } from './habitBonus'
@@ -105,11 +109,12 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
   const accountRequest = useRef(0)
   const [externalRefresh] = useState(() => createRefreshGate(10_000, Date.now()))
   const [editingTaskId, setEditingTaskId] = useState<number | null>(null)
+  const [creatingChallenge, setCreatingChallenge] = useState(false)
   const completionRequests = useRef(new Set<number>())
   function refreshTaskGoalLinks() {
     void getTaskOverview().then(overview => {
       setTasks(overview.tasks)
-      setCompletedCount(overview.completedCount)
+      setCompletedCount(overview.closedCount ?? overview.completedCount)
       setTaskRevision(value => value + 1)
     }).catch(() => {
       // The next navigation or goal mutation retries the task overview.
@@ -184,7 +189,7 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
         const loadedTasks = await getTaskOverview(controller.signal)
         if (!controller.signal.aborted) {
           setTasks(loadedTasks.tasks)
-          setCompletedCount(loadedTasks.completedCount)
+          setCompletedCount(loadedTasks.closedCount ?? loadedTasks.completedCount)
         }
       } catch {
         if (!controller.signal.aborted) {
@@ -215,11 +220,12 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
         if (controller.signal.aborted) return
         const promoted = new Map(overview.tasks.filter(task => task.inFocus).map(task => [task.id, task]))
         // Preserve local edits and loaded history while applying automatic promotions.
-        setTasks(current => current.map(task => {
+        setTasks(current => [...current.filter(task => !task.challenge).map(task => {
           const remote = promoted.get(task.id)
           return remote && !task.completed && !task.inFocus && task.dueDate === remote.dueDate
             ? { ...task, inFocus: true } : task
-        }))
+        }), ...overview.tasks.filter(task => task.challenge)])
+        setCompletedCount(overview.closedCount ?? overview.completedCount)
         setTaskRevision(value => value + 1)
         lastDay = today
       } catch {
@@ -274,8 +280,8 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
     },
     {
       id: 'completed',
-      title: 'Ukończone',
-      emptyState: { message: 'Nie masz jeszcze ukończonych zadań.' },
+      title: 'Historia zadań',
+      emptyState: { message: 'Nie masz jeszcze zakończonych zadań ani wyzwań.' },
       tasks: completedTasks,
     },
   ]
@@ -303,6 +309,32 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
     const task = await createTask(title, taskPoints, description, dueDate, dueTime, categoryId, goalId, inFocus)
     setTasks((currentTasks) => [...currentTasks, task])
     setTaskRevision(value => value + 1)
+  }
+
+  async function addChallenge(input: ChallengeInput) {
+    const task = await createChallenge(input)
+    setTasks(current => [...current, task])
+    setTaskRevision(value => value + 1)
+    setCreatingChallenge(false)
+  }
+
+  async function saveChallenge(id: number, input: ChallengeInput) {
+    const updated = await updateChallenge(id, input)
+    setTasks(current => current.map(task => task.id === id ? updated : task))
+    setEditingTaskId(null)
+    setTaskRevision(value => value + 1)
+  }
+
+  async function saveChallengeProgress(id: number, progress: number) {
+    try {
+      const updated = await updateChallengeProgress(id, progress)
+      setTasks(current => current.flatMap(task => task.id !== id ? [task] : updated.completed ? [] : [updated]))
+      if (updated.completed) {
+        setCompletedCount(count => count + 1)
+        setLastCompletedTask(updated)
+      }
+      setTaskRevision(value => value + 1)
+    } finally { await refreshAccount() }
   }
 
   function synchronizeExternalState() {
@@ -342,7 +374,7 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
 
   function startEditing(taskId: number) {
     const task = tasks.find((task) => task.id === taskId)
-    if (!task || task.completed) return
+    if (!task || task.completed || (task.challenge && challengeStatus(task.challenge) === 'FAILED')) return
 
     setEditingTaskId(task.id)
   }
@@ -371,7 +403,7 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
     const task = tasks.find(item => item.id === taskId) ?? await getTask(taskId)
     await deleteTask(taskId)
     setTasks((currentTasks) => currentTasks.filter((task) => task.id !== taskId))
-    if (task.completed) setCompletedCount(count => Math.max(0, count - 1))
+    if (task.completed || (task.challenge && challengeStatus(task.challenge) === 'FAILED')) setCompletedCount(count => Math.max(0, count - 1))
     setLastCompletedTask(current => current?.id === taskId ? null : current)
     setTaskRevision(value => value + 1)
   }
@@ -460,8 +492,13 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
             onToggleFocus={toggleFocus}
             onStartEditing={startEditing}
             onSave={saveTask}
+            onSaveChallenge={saveChallenge}
+            onChallengeProgress={saveChallengeProgress}
             onCancel={cancelEditing}
             headerAction={section.id === 'focus' || section.id === 'backlog' ? (
+              <div className="challenge-section-actions">
+              {section.id === 'backlog' && <button type="button" className="secondary-button"
+                disabled={editingTaskId !== null} onClick={() => setCreatingChallenge(true)}>+ Wyzwanie</button>}
               <button
                 type="button"
                 className="add-task-header-button"
@@ -475,6 +512,7 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
                   <path d="M12 5v14M5 12h14" />
                 </svg>
               </button>
+              </div>
             ) : undefined}
           >
             {section.id === 'backlog' && (
@@ -487,6 +525,7 @@ function App({ user, onLogout, loggingOut, logoutError, onChangePassword, onEmai
             )}
           </TaskSection>
         ))}
+        {creatingChallenge && <ChallengeForm onSave={addChallenge} onCancel={() => setCreatingChallenge(false)} />}
         {lastCompletedTask && (
           <CompletionNotice
             key={lastCompletedTask.id}

@@ -19,6 +19,25 @@ Po zmianie zrestartuj Vite. `.env.local` jest ignorowany przez Git.
 W trybie developerskim żądania `/api` przechodzą przez proxy Vite.
 `VITE_API_BASE_URL` jest używane tylko w zbudowanej aplikacji, nie podczas `npm run dev`.
 
+## Wyzwania
+
+Przycisk `+ Wyzwanie` znajduje się przy nagłówku „Pozostałe zadania”. Formularz
+korzysta z dotychczasowej notatki oraz wyboru celu i kategorii. Dodatkowo wymaga
+punktów za ukończenie, celu ilościowego, jednostki i dat od–do. Rozpoczęte wyzwanie
+zachowuje datę startu. Niezapisane zmiany wymagają potwierdzenia przed zamknięciem.
+
+Karta wyzwania pokazuje okres, status, wynik i nagrodę. `Zmień postęp` zapisuje
+łączny wynik, więc pozwala też poprawić częściowy postęp. Pełny wynik zamyka
+wyzwanie; po sukcesie nie ma przycisku cofnięcia. Wyzwaniami zarządza się w widoku
+zadań. W podglądzie celu widoczny jest licznik zamiast zwykłego checkboxa.
+
+Historia zadań zawiera zarówno ukończone zadania, jak i wyzwania zakończone sukcesem
+lub niepowodzeniem. Wyzwania korzystają z API i reguł opisanych w backendowym README.
+
+Testy walidacji i stanów: `npm test`. Scenariusz przeglądarkowy z atrapami API:
+`node test/challenges.browser.mjs` przy działającym Vite na porcie 5188 (lub adresie
+w `CHALLENGES_TEST_URL`); używa lokalnego Playwright jak pozostałe testy `.browser.mjs`.
+
 ## Build i sprawdzenie kodu
 
 ```powershell
