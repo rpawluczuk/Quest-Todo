@@ -13,6 +13,27 @@ import org.springframework.data.jpa.repository.EntityGraph;
 
 public interface TaskRepository extends JpaRepository<TaskEntity, Long> {
     @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update TaskEntity task set task.inFocus = false where (:userId is null or task.user.id = :userId) "
+            + "and task.challenge.target is not null and task.inFocus = true "
+            + "and (task.completed = true or task.challenge.startDate > :today or task.challenge.endDate < :today)")
+    int clearInactiveChallengePriorities(@Param("userId") Long userId, @Param("today") java.time.LocalDate today);
+
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update TaskEntity task set task.inFocus = true where (:userId is null or task.user.id = :userId) "
+            + "and task.challenge.target is not null and task.completed = false and task.inFocus = false "
+            + "and task.automaticPriorityDismissed = false "
+            + "and task.challenge.startDate <= :today and task.challenge.endDate >= :today")
+    int promoteChallenges(@Param("userId") Long userId, @Param("today") java.time.LocalDate today);
+
+    @EntityGraph(attributePaths = {"goal", "category"})
+    @Query("select task from TaskEntity task where task.user.id = :userId and task.completed = false "
+            + "and (task.challenge.target is null or task.challenge.endDate >= :today) order by task.id")
+    java.util.List<TaskEntity> findActive(@Param("userId") long userId, @Param("today") java.time.LocalDate today);
+
+    @Query("select count(task) from TaskEntity task where task.user.id = :userId "
+            + "and (task.completed = true or task.challenge.endDate < :today)")
+    long countClosed(@Param("userId") long userId, @Param("today") java.time.LocalDate today);
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update TaskEntity task set task.inFocus = true where task.user.id = :userId "
             + "and task.completed = false and task.inFocus = false and task.automaticPriorityDismissed = false "
             + "and task.dueDate <= :cutoff")
@@ -26,9 +47,11 @@ public interface TaskRepository extends JpaRepository<TaskEntity, Long> {
     @EntityGraph(attributePaths = {"goal", "category"})
     java.util.List<TaskEntity> findByUserIdAndCompletedFalseOrderByIdAsc(long userId);
     long countByUserIdAndCompletedTrue(long userId);
-    @Query("select task from TaskEntity task where task.user.id = :userId and task.completed = true order by task.completedAt desc nulls last, task.id desc")
+    @Query("select task from TaskEntity task where task.user.id = :userId "
+            + "and (task.completed = true or task.challenge.endDate < :today) order by task.completedAt desc nulls last, task.id desc")
     @EntityGraph(attributePaths = {"goal", "category"})
-    org.springframework.data.domain.Page<TaskEntity> findHistory(@Param("userId") long userId, org.springframework.data.domain.Pageable pageable);
+    org.springframework.data.domain.Page<TaskEntity> findHistory(@Param("userId") long userId,
+            @Param("today") java.time.LocalDate today, org.springframework.data.domain.Pageable pageable);
     @EntityGraph(attributePaths = {"goal", "category"})
     Optional<TaskEntity> findByIdAndUserId(long id, long userId);
     @EntityGraph(attributePaths = {"goal", "category"})

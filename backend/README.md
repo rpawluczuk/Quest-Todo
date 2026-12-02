@@ -7,6 +7,58 @@ Wdrożenie backendu na Render Free z bazą Neon: [instrukcja krok po kroku](REND
 Logowanie i aktualny wariant wdrożenia strony wraz z API:
 [pierwszy login, hasło i konfiguracja Render](LOGIN.md).
 
+## Wyzwania — API (pierwszy etap)
+
+Wyzwanie jest wariantem zadania; korzysta z jego notatki (`description`), jednego
+celu (`goalId`), kategorii (`categoryId`) i punktów. Migracja V50 dodaje pola
+wyzwania bez zmieniania istniejących zadań. Formularz frontendu wymaga kolejnego etapu.
+
+- `POST /api/tasks/challenges` tworzy wyzwanie.
+- `PATCH /api/tasks/{id}/challenge` zapisuje pełny formularz wyzwania;
+  pominięcie lub `null` w notatce, celu i kategorii usuwa dotychczasową wartość.
+- `PATCH /api/tasks/{id}/progress` przyjmuje bezwzględny wynik, np. `{"progress":2}`.
+- Odczyt, usunięcie, przypinanie do celu i zmiana priorytetu używają obecnych API zadań.
+
+Przykładowy formularz:
+
+```json
+{
+  "title": "Spring Security w praktyce",
+  "points": 50,
+  "description": "Samodzielne rozwiązanie zadań",
+  "goalId": null,
+  "categoryId": null,
+  "startDate": "2026-12-07",
+  "endDate": "2026-12-13",
+  "target": 3,
+  "unit": "zadania"
+}
+```
+
+Punkty mają zakres 1–1000. Cel jest dodatni, a cel i postęp obsługują do trzech
+miejsc po przecinku. Postęp mieści się między zerem a celem. Można korygować
+częściowy wynik; osiągnięcie celu zamyka wyzwanie i przyznaje pełną nagrodę raz.
+Zwykły endpoint ukończenia zadania nie obsługuje wyzwań.
+
+Okres obejmuje oba dni w strefie `Europe/Warsaw`. Przed rozpoczęciem oraz po końcu
+okresu zmiana postępu jest blokowana, niezależnie od wykonania zadania o północy.
+Po rozpoczęciu nie można przesunąć daty startu. Przed zamknięciem można edytować
+pozostałe warunki; nowy cel musi być większy od zapisanego postępu. Po sukcesie lub
+upływie okresu formularz jest zamknięty. Ponowienie identycznego końcowego wyniku
+jest bezpieczne i nie przyznaje punktów ponownie.
+
+Aktywne wyzwania automatycznie trafiają do priorytetów. Ręczne usunięcie jest
+zapamiętywane do ręcznego przywrócenia; edycja formularza go nie resetuje.
+Wyzwanie zakończone sukcesem lub po terminie znika z priorytetów i trafia do historii.
+Niepowodzenie zachowuje wynik, ale nie przyznaje punktów.
+
+Odpowiedź zadania zawiera `type: TASK | CHALLENGE` oraz `challenge` (dla zwykłego
+zadania `null`). Obiekt wyzwania zawiera `startDate`, `endDate`, `target`, `progress`,
+`unit` i `status: PLANNED | ACTIVE | SUCCEEDED | FAILED`. `completed` oznacza
+osiągnięcie celu, więc dla niepowodzenia pozostaje `false`. W `/api/tasks/overview`
+`completedCount` nadal liczy sukcesy, a `closedCount` obejmuje także nieudane wyzwania.
+Historia zawiera oba rodzaje zakończenia.
+
 ## Uruchomienie lokalne
 
 1. Uruchom Docker Desktop.

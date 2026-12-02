@@ -15,6 +15,8 @@ import pl.questtodo.task.dto.CreateTaskRequest;
 import pl.questtodo.task.dto.UpdateCompletionRequest;
 import pl.questtodo.task.dto.UpdateFocusRequest;
 import pl.questtodo.task.dto.UpdateTaskRequest;
+import pl.questtodo.task.dto.ChallengeRequest;
+import pl.questtodo.task.dto.UpdateChallengeProgressRequest;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -43,6 +45,24 @@ public class TaskController {
         int points = request.points().intValueExact();
         return taskService.createTask(title, points, normalizeDescription(request.description()), request.dueDate(),
                 request.dueTime(), request.categoryId(), request.goalId(), request.inFocus());
+    }
+
+    @PostMapping("/challenges")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Task createChallenge(@Valid @RequestBody ChallengeRequest request) {
+        return taskService.createChallenge(request);
+    }
+
+    @PatchMapping("/{id}/challenge")
+    public Task updateChallenge(@PathVariable long id,
+            @Valid @RequestBody ChallengeRequest request) {
+        return taskService.updateChallenge(id, request);
+    }
+
+    @PatchMapping("/{id}/progress")
+    public Task updateChallengeProgress(@PathVariable long id,
+            @Valid @RequestBody UpdateChallengeProgressRequest request) {
+        return taskService.updateChallengeProgress(id, request.progress());
     }
 
     @PatchMapping("/{id}")

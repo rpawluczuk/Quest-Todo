@@ -14,6 +14,9 @@ import jakarta.persistence.Table;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.Embedded;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import pl.questtodo.user.UserEntity;
 import pl.questtodo.category.CategoryEntity;
 import pl.questtodo.goal.GoalEntity;
@@ -21,6 +24,8 @@ import pl.questtodo.goal.GoalEntity;
 @Entity
 @Table(name = "tasks")
 public class TaskEntity {
+    @Embedded
+    private ChallengeDetails challenge;
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false)
     private UserEntity user;
@@ -86,6 +91,26 @@ public class TaskEntity {
 
     public int getPoints() { return points; }
 
+    public boolean isChallenge() { return challenge != null; }
+
+    public ChallengeDetails challengeDetails() { return challenge; }
+
+    public void setChallenge(ChallengeDetails challenge) { this.challenge = challenge; }
+
+    public void synchronizeChallengePriority(LocalDate today) {
+        if (!isChallenge()) return;
+        if (completed || !challenge.isActive(today)) inFocus = false;
+        else if (!automaticPriorityDismissed) inFocus = true;
+    }
+
+    public void setChallengeFocus(boolean inFocus, LocalDate today) {
+        if (inFocus && (completed || !challenge.isActive(today))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Tylko aktywne wyzwanie może być priorytetem.");
+        }
+        this.inFocus = inFocus;
+        this.automaticPriorityDismissed = !inFocus;
+    }
+
     public void updateDetails(String title, int points, String description, boolean updateDescription,
                               LocalDate dueDate, LocalTime dueTime, boolean updateDueDate) {
         this.title = title;
@@ -125,17 +150,19 @@ public class TaskEntity {
     }
 
     public boolean requiresPriority(java.time.LocalDate cutoff) {
-        return !completed && dueDate != null && !dueDate.isAfter(cutoff);
+        return !isChallenge() && !completed && dueDate != null && !dueDate.isAfter(cutoff);
     }
 
     public void promoteIfDue(java.time.LocalDate cutoff) {
         if (!automaticPriorityDismissed && requiresPriority(cutoff)) inFocus = true;
     }
 
-    public Task toTask(long subtaskCount, long completedSubtaskCount) {
-        return new Task(id, title, points, completed, inFocus, completedAt, description, dueDate, dueTime,
+    public Task toTask(long subtaskCount, long completedSubtaskCount, LocalDate today) {
+        boolean visibleFocus = inFocus && (!isChallenge() || (!completed && challenge.isActive(today)));
+        return new Task(id, title, points, completed, visibleFocus, completedAt, description, dueDate, dueTime,
                 category == null ? null : category.toCategory(),
                 goal == null ? null : goal.getId(),
-                goal == null ? null : goal.getTitle(), subtaskCount, completedSubtaskCount);
+                goal == null ? null : goal.getTitle(), subtaskCount, completedSubtaskCount,
+                isChallenge() ? "CHALLENGE" : "TASK", isChallenge() ? challenge.snapshot(today, completed) : null);
     }
 }

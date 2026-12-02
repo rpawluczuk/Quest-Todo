@@ -19,5 +19,7 @@ public record Task(
         Long goalId,
         String goalTitle,
         long subtaskCount,
-        long completedSubtaskCount
+        long completedSubtaskCount,
+        String type,
+        ChallengeDetails.Snapshot challenge
 ) {}
